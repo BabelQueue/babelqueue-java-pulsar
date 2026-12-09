@@ -245,7 +245,7 @@ public final class PulsarConsumer {
             return;
         }
         if (deadLetterProducer == null) {
-            drop(message, reason, counted, cause);
+            drop(message, envelope, reason, counted);
             return;
         }
         byte[] record;
@@ -287,9 +287,9 @@ public final class PulsarConsumer {
             + EnvelopeCodec.SCHEMA_VERSION + "); body not decoded.");
         report(cause, null, message);
         if (deadLetterProducer == null) {
-            LOGGER.log(System.Logger.Level.WARNING,
-                "BabelQueue Pulsar: dropped a version-gated message from {0} (no dead-letter producer configured): {1}",
-                queueName(message), cause.getMessage());
+            // ADR-0044 decision 2: dead-lettering is off, so this is a terminal drop. The body is deliberately
+            // not decoded, so there is no meta_id / trace_id.
+            warnTerminalDrop("dead_letter_disabled", message, null, firstDeliveryCount(message));
             consumer.acknowledge(message);
             return;
         }
@@ -313,7 +313,7 @@ public final class PulsarConsumer {
             if (counted < maxAttempts) {
                 retry(message, null, body, counted);
             } else {
-                drop(message, "poison", counted, cause);
+                drop(message, partial, "poison", counted);
             }
             return;
         }
@@ -448,13 +448,41 @@ public final class PulsarConsumer {
     }
 
     /** Retries exhausted and no dead-letter configured: acknowledge so it leaves the topic, and say so. */
-    private void drop(Message<byte[]> message, String reason, long counted, Throwable cause)
+    private void drop(Message<byte[]> message, Envelope envelope, String reason, long counted)
             throws PulsarClientException {
-        LOGGER.log(System.Logger.Level.WARNING,
-            "BabelQueue Pulsar: dropped a message from {0} after {1} delivery attempt(s) (max {2}, reason {3}, "
-                + "no dead-letter producer configured): {4}",
-            queueName(message), counted, maxAttempts, reason, cause.getMessage());
+        // ADR-0044 decision 2: a failed handler and a poison body that ran out of attempts are both "exhausted".
+        warnTerminalDrop("unknown_urn".equals(reason) ? "unknown_urn" : "exhausted", message, envelope, counted);
         consumer.acknowledge(message);
+    }
+
+    /**
+     * The terminal-drop warning (ADR-0044 decision 2): exactly one {@link System.Logger.Level#WARNING} record of
+     * {@code key=value} pairs, {@code reason} ({@code exhausted}, {@code unknown_urn} or {@code dead_letter_disabled}),
+     * {@code meta_id}, {@code trace_id}, {@code queue} and {@code attempts}. {@code meta_id} and {@code trace_id} are
+     * empty when the body is not (or was never decoded as) an envelope. A failing logger never reaches the settle path.
+     */
+    private void warnTerminalDrop(String reason, Message<byte[]> message, Envelope envelope, long attempts) {
+        try {
+            String metaId = envelope == null || envelope.meta() == null ? null : envelope.meta().id();
+            String traceId = envelope == null ? null : envelope.traceId();
+            LOGGER.log(System.Logger.Level.WARNING,
+                "BabelQueue Pulsar: terminal drop, no dead-letter producer is configured: reason=" + reason
+                    + " meta_id=" + (metaId == null ? "" : metaId)
+                    + " trace_id=" + (traceId == null ? "" : traceId)
+                    + " queue=" + queueName(message)
+                    + " attempts=" + attempts);
+        } catch (RuntimeException ignored) { // NOPMD - a failing log sink must never reach the settle path
+            // the message is settled right after; nothing to undo
+        }
+    }
+
+    /**
+     * The delivery count of a version-gated message, whose body is never decoded: {@code bq-attempts} (when valid) or
+     * the native redelivery count, plus this delivery.
+     */
+    private static long firstDeliveryCount(Message<byte[]> message) {
+        return (long) reconciledAttempts(0, rawProperty(message.getProperties(), ATTEMPTS_PROPERTY),
+            message.getRedeliveryCount()) + 1;
     }
 
     /** The DLQ record's {@code original_queue}: the envelope's {@code meta.queue}, else the consumed topic. */

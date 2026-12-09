@@ -322,8 +322,7 @@ class PulsarConformanceTest {
 
         // Never decoded, never handled, never retried: the delivery is settled once, on its first delivery.
         assertEquals(0, handled[0], label);
-        String outcome = !deadLetter && expect.has("outcome_no_writer")
-            ? expect.getString("outcome_no_writer") : expect.getString("outcome");
+        String outcome = expect.getString("outcome");
         switch (outcome) {
             case "dlq_raw" -> {
                 assertEquals(1, dlq.sends(), label);
