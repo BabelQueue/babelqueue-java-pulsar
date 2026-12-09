@@ -9,11 +9,6 @@ The envelope wire format is versioned separately by `meta.schema_version`
 
 ## [Unreleased]
 
-### Changed
-
-- Vendored conformance suite bumped 1.8.0 to 1.13.0 (CI pin included); the runner is unchanged and passes against it.
-  Test-only change, no release needed.
-
 ## [1.5.0] - 2026-12-09
 
 MINOR. The envelope stays at `schema_version: 1`.
@@ -22,6 +17,10 @@ MINOR. The envelope stays at `schema_version: 1`.
 
 - **Terminal-drop log (ADR-0044 decision 2).** A message the consumer acknowledges and drops because no dead-letter producer is configured now writes exactly one `WARNING` record through `System.Logger` of `key=value` pairs, the same shape as the .NET consumer: `BabelQueue Pulsar: terminal drop, no dead-letter producer is configured: reason=<reason> meta_id=<meta.id> trace_id=<trace_id> queue=<topic> attempts=<n>`. `reason` is `exhausted` (a failing handler or a poison body that reached `maxAttempts`; was `failed` / `poison`), `unknown_urn` (an unmapped URN that reached `maxAttempts`) or `dead_letter_disabled` (a version-gated delivery, ADR-0037). `meta_id` and `trace_id` are empty when the body is not an envelope or was never decoded (the version gate). A failing logger never reaches the settle path. The record text changes; log scrapers keyed on the old `dropped a message ... reason failed` wording must be updated.
 - **Core `babelqueue-core` 1.15.0 -> 1.17.0 (ADR-0045).** A body carrying an unpaired UTF-16 surrogate escape (for example `{"data":{"a":"\ud800"}}`) is now rejected by the core decoder, so it takes the poison route: the handler is never called and, with a dead-letter producer, the ADR-0035 record is written. Previously such a body was accepted and its surrogate re-encoded as `?`.
+
+### Tests
+
+- Vendored conformance suite bumped 1.8.0 to 1.13.0 (CI pin included); the runner is unchanged and passes against it.
 
 ## [1.4.0] - 2026-11-03
 
