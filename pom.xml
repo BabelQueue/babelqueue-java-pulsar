@@ -6,14 +6,11 @@
 
     <groupId>com.babelqueue</groupId>
     <artifactId>babelqueue-pulsar</artifactId>
-    <version>1.5.0</version>
+    <version>1.5.1</version>
     <packaging>jar</packaging>
 
     <name>BabelQueue Apache Pulsar</name>
-    <description>
-        Apache Pulsar transport for BabelQueue — a canonical-envelope publisher and a
-        URN-routed consumer over the official pulsar-client, on the framework-agnostic core.
-    </description>
+    <description>BabelQueue: cross-language queue jobs over one strict, versioned JSON envelope, no PHP serialize() — Apache Pulsar transport for Java.</description>
     <url>https://babelqueue.com</url>
     <inceptionYear>2026</inceptionYear>
 
